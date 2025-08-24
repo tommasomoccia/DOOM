@@ -1,0 +1,1562 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Chimera: DOOMSLAYER PROTOCOL</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Orbitron', sans-serif;
+            touch-action: none; /* Disabilita azioni touch predefinite per un controllo migliore */
+        }
+        
+        /* Animazione pulsante */
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        
+        .pulse-animation {
+            animation: pulse 2s infinite;
+        }
+        
+        /* Animazione dash */
+        @keyframes dash-ready {
+            0% { opacity: 0.8; }
+            50% { opacity: 1; text-shadow: 0 0 15px #0f0; }
+            100% { opacity: 0.8; }
+        }
+        
+        .dash-ready {
+            animation: dash-ready 1.5s infinite;
+        }
+        
+        /* Animazione ricarica */
+        @keyframes reloading {
+            0% { color: #f00; }
+            50% { color: #ff4500; }
+            100% { color: #f00; }
+        }
+        
+        .reloading {
+            animation: reloading 0.5s infinite;
+        }
+        
+        /* Crosshair personalizzato */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 30px;
+            height: 30px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            mix-blend-mode: difference;
+        }
+        
+        .crosshair-dot {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background-color: #ff4500;
+            border-radius: 50%;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 5px #ff0000;
+        }
+        
+        .crosshair-line {
+            position: absolute;
+            background-color: #ff4500;
+            box-shadow: 0 0 3px #ff0000;
+        }
+        
+        /* Effetto hitmarker */
+        .hitmarker {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 30px;
+            height: 30px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            opacity: 0;
+        }
+        
+        .hitmarker-line {
+            position: absolute;
+            background-color: #ff4500;
+            box-shadow: 0 0 5px #ff0000;
+        }
+        
+        /* Barra di salute */
+        .health-bar {
+            height: 5px;
+            background: linear-gradient(90deg, #f00, #ff4500);
+            transition: width 0.3s ease;
+        }
+        
+        /* Effetto schermata danno */
+        .damage-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 0, 0, 0.3);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        /* Stili per le armi nell'HUD */
+        .weapon-icon {
+            filter: grayscale(100%);
+            transition: filter 0.3s ease;
+            width: 40px;
+            height: 40px;
+            margin: 0 8px;
+        }
+
+        .weapon-icon.active {
+            filter: grayscale(0%);
+            transform: scale(1.1);
+        }
+
+        /* Stili per i messaggi di morte dei nemici - NASCOSTO */
+        .kill-message {
+            display: none; /* Nasconde i messaggi di uccisione */
+            position: absolute;
+            top: 15%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #ff4500;
+            text-shadow: 0 0 10px #ff0000;
+            opacity: 0;
+            animation: fadeInOut 2s forwards;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        @keyframes fadeInOut {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+            20% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.2); }
+        }
+
+        /* Stile per schermata Game Over */
+        #game-over-screen {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease-in-out;
+        }
+
+        #game-over-screen.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        /* NASCONDE IL CONTENITORE DELLE NOTIFICHE */
+        #notifications {
+            display: none;
+        }
+        /* NASCONDE IL CONTENITORE DEI MESSAGGI DI UCCISIONE */
+        #kill-messages-container {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-black text-orange-500 font-orbitron">
+    <!-- Schermata di blocco iniziale del gioco -->
+    <div id="blocker" class="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center z-50 transition-opacity duration-500">
+        <div id="instructions" class="text-center max-w-4xl px-4">
+            <h1 class="text-6xl md:text-7xl font-black mb-6 text-transparent bg-clip-text bg-gradient-to-r from-orange-600 to-red-600 tracking-wider">
+                DOOMSLAYER PROTOCOL
+            </h1>
+            <p class="text-xl md:text-2xl mb-8 text-white font-medium tracking-wider">
+                L'ARENA È TUA. DISTRUGGILI TUTTI.
+            </p>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+                <div class="text-left">
+                    <h3 class="text-2xl font-bold mb-4 text-orange-500">CONTROLLI</h3>
+                    <div class="space-y-3 text-lg">
+                        <div class="flex items-center">
+                            <span class="inline-block bg-gray-800 border border-gray-700 px-3 py-1 rounded-md mr-3 font-bold">W A S D</span>
+                            <span>Movimento</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block bg-gray-800 border border-gray-700 px-3 py-1 rounded-md mr-3 font-bold">SPAZIO</span>
+                            <span>Salto</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block bg-gray-800 border border-gray-700 px-3 py-1 rounded-md mr-3 font-bold">MAIUSC</span>
+                            <span>Dash</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block bg-gray-800 border border-gray-700 px-3 py-1 rounded-md mr-3 font-bold">MOUSE</span>
+                            <span>Guardati intorno</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block bg-gray-800 border border-gray-700 px-3 py-1 rounded-md mr-3 font-bold">CLICK SINISTRO</span>
+                            <span>Spara</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block bg-gray-800 border border-gray-700 px-3 py-1 rounded-md mr-3 font-bold">SCROLL MOUSE</span>
+                            <span>Cambia Arma</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block bg-gray-800 border border-gray-700 px-3 py-1 rounded-md mr-3 font-bold">R</span>
+                            <span>Ricarica</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block bg-gray-800 border border-gray-700 px-3 py-1 rounded-md mr-3 font-bold">F</span>
+                            <span>Attacco Melee (Motosega)</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="text-left">
+                    <h3 class="text-2xl font-bold mb-4 text-orange-500">STATISTICHE</h3>
+                    <div class="space-y-3 text-lg">
+                        <div class="flex items-center">
+                            <span class="inline-block w-32 font-medium">Punteggio:</span>
+                            <span id="menu-score">0</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block w-32 font-medium">Record:</span>
+                            <span id="high-score">0</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block w-32 font-medium">Nemici:</span>
+                            <span id="enemies-count">0</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="inline-block w-32 font-medium">Difficoltà:</span>
+                            <span>APOCALYPSE</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <button id="start-button" class="pulse-animation bg-gradient-to-r from-orange-600 to-red-600 text-white text-2xl font-bold py-4 px-12 rounded-lg hover:from-orange-700 hover:to-red-700 transition-all duration-300 transform hover:scale-105 shadow-lg shadow-orange-900/50">
+                ENTRARE NELL'ARENA
+            </button>
+            
+            <div class="mt-8 text-gray-400 text-sm">
+                <p>Progetto Chimera - Versione 2.4.3</p>
+                <p class="mt-1">© 2023 UAC Research Division</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Crosshair avanzato: il mirino centrale del giocatore -->
+    <div id="crosshair">
+        <div class="crosshair-dot"></div>
+        <div class="crosshair-line" style="width: 10px; height: 2px; left: 0; top: 50%; transform: translate(-120%, -50%);"></div>
+        <div class="crosshair-line" style="width: 10px; height: 2px; right: 0; top: 50%; transform: translate(120%, -50%);"></div>
+        <div class="crosshair-line" style="width: 2px; height: 10px; left: 50%; top: 0; transform: translate(-50%, -120%);"></div>
+        <div class="crosshair-line" style="width: 2px; height: 10px; left: 50%; bottom: 0; transform: translate(-50%, 120%);"></div>
+    </div>
+    
+    <!-- Hitmarker: l'indicatore che appare quando colpisci un bersaglio -->
+    <div id="hitmarker" class="hitmarker">
+        <div class="hitmarker-line" style="width: 15px; height: 2px; left: 0; top: 50%; transform: translate(-100%, -50%);"></div>
+        <div class="hitmarker-line" style="width: 15px; height: 2px; right: 0; top: 50%; transform: translate(100%, -50%);"></div>
+        <div class="hitmarker-line" style="width: 2px; height: 15px; left: 50%; top: 0; transform: translate(-50%, -100%);"></div>
+        <div class="hitmarker-line" style="width: 2px; height: 15px; left: 50%; bottom: 0; transform: translate(-50%, 100%);"></div>
+    </div>
+    
+    <!-- Schermata danno: l'overlay rosso che appare quando il giocatore subisce danni -->
+    <div id="damage-overlay" class="damage-overlay"></div>
+    
+    <!-- HUD avanzato: le informazioni di gioco mostrate in basso a sinistra -->
+    <div id="hud" class="fixed bottom-8 left-8 z-10">
+        <div class="mb-6">
+            <div class="flex items-center mb-1">
+                <span class="text-xl font-bold mr-3">PUNTEGGIO</span>
+                <span id="score" class="text-3xl font-black">0</span>
+            </div>
+            <div class="w-64 h-1 bg-gray-800 rounded-full overflow-hidden">
+                <div id="score-progress" class="health-bar h-full" style="width: 0%"></div>
+            </div>
+        </div>
+        
+        <div class="mb-6">
+            <div class="flex items-center mb-1">
+                <span class="text-xl font-bold mr-3">SALUTE</span>
+                <span id="health" class="text-3xl font-black">100/100</span>
+            </div>
+            <div class="w-64 h-1 bg-gray-800 rounded-full overflow-hidden">
+                <div id="health-progress" class="health-bar h-full" style="width: 100%"></div>
+            </div>
+        </div>
+
+        <div class="mb-6">
+            <div class="flex items-center mb-1">
+                <span class="text-xl font-bold mr-3">MUNIZIONI</span>
+                <span id="ammo" class="text-3xl font-black">20/20</span>
+            </div>
+            <div class="w-64 h-1 bg-gray-800 rounded-full overflow-hidden">
+                <div id="ammo-progress" class="health-bar h-full" style="width: 100%"></div>
+            </div>
+        </div>
+        
+        <div id="dash-indicator" class="text-xl font-bold dash-ready">
+            DASH PRONTO
+        </div>
+    </div>
+
+    <!-- HUD Armi: le icone delle armi in basso a destra -->
+    <div id="weapon-hud" class="fixed bottom-8 right-8 z-10 flex items-center bg-gray-900 bg-opacity-70 rounded-lg p-3">
+        <!-- Icone SVG per le armi: rappresentazioni grafiche delle armi -->
+        <div id="pistol-icon" class="weapon-icon active">
+            <svg viewBox="0 0 24 24" fill="currentColor" class="w-full h-full text-white">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/><path d="M14 9h-4c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h4c1.1 0 2-.9 2-2v-2c0-1.1-.9-2-2-2zM9 13.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5S10.5 11.17 10.5 12 9.83 13.5 9 13.5z"/>
+                <path d="M15 11.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5S16.5 10.17 16.5 11 15.83 11.5 15 11.5z"/>
+                <path d="M16 12l2 1-2 1z"/>
+            </svg>
+        </div>
+        <div id="shotgun-icon" class="weapon-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" class="w-full h-full text-white">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/><path d="M19 12h-1c-.55 0-1 .45-1 1s.45 1 1 1h1c.55 0 1-.45 1-1s-.45-1-1-1zm-6-2v4h-2V9h-2V7h4v3zm-4 4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1z"/>
+            </svg>
+        </div>
+        <div id="rifle-icon" class="weapon-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" class="w-full h-full text-white">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/><path d="M12 9c-1.1 0-2-.9-2-2V4h4v3c0 1.1-.9 2-2 2zm-2 5v2c0 1.1.9 2 2 2s2-.9 2-2v-2h-4zM6 12h12c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2H6c-1.1 0-2 .9-2 2v1c0 1.1.9 2 2 2z"/>
+            </svg>
+        </div>
+        <div id="chainsaw-icon" class="weapon-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" class="w-full h-full text-white">
+                <path d="M18 13h-4v-2h4v2zm-2 4h-2v-2h2v2zm-2-8h-2V7h2v2zm6 4c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2V7c0-1.1.9-2 2-2h12c1.1 0 2 .9 2 2v6zM6 5v12h12V5H6z"/>
+            </svg>
+        </div>
+    </div>
+    
+    <!-- Indicatore di combo: mostra le combo in alto a destra -->
+    <div id="combo-indicator" class="fixed top-8 right-8 text-3xl font-black hidden">
+        <div class="text-right">
+            <div class="text-sm font-medium">COMBO</div>
+            <div id="combo-count" class="text-orange-500">0x</div>
+            <div id="combo-timer" class="w-full h-1 mt-1 bg-gray-800 rounded-full overflow-hidden">
+                <div class="bg-orange-500 h-full" style="width: 100%"></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Notifiche: messaggi temporanei al centro dello schermo - NASCOSTO -->
+    <div id="notifications" class="fixed top-8 left-1/2 transform -translate-x-1/2 z-20 space-y-2" style="display: none;"></div>
+
+    <!-- Messaggi di uccisione nemico: appaiono quando un nemico viene distrutto - NASCOSTO -->
+    <div id="kill-messages-container" class="fixed w-full flex flex-col items-center justify-center top-1/4 left-0 pointer-events-none z-30" style="display: none;"></div>
+
+    <!-- Schermata Game Over: appare quando la salute del giocatore arriva a zero -->
+    <div id="game-over-screen">
+        <h2 class="text-6xl md:text-7xl font-black mb-8 text-transparent bg-clip-text bg-gradient-to-r from-red-600 to-orange-600 tracking-wider">
+            PROTOCOLLO FALLITO
+        </h2>
+        <div class="text-xl md:text-2xl mb-8 text-white font-medium tracking-wider text-center">
+            <p class="mb-2">IL TUO PUNTEGGIO: <span id="final-score" class="font-bold">0</span></p>
+            <p>RECORD: <span id="final-high-score" class="font-bold">0</span></p>
+        </div>
+        <button id="restart-button" class="pulse-animation bg-gradient-to-r from-orange-600 to-red-600 text-white text-2xl font-bold py-4 px-12 rounded-lg hover:from-orange-700 hover:to-red-700 transition-all duration-300 transform hover:scale-105 shadow-lg shadow-orange-900/50">
+            RIENTRARE NELL'ARENA
+        </button>
+    </div>
+    
+    <script>
+        // --- VARIABILI GLOBALI E SETUP SCENA ---
+        let scene, camera, renderer; // Oggetti base di Three.js: scena, telecamera, renderizzatore
+        let playerVelocity = new THREE.Vector3(); // Vettore per la velocità del giocatore (principalmente verticale per gravità/salto)
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false, canJump = false; // Stato dei movimenti del giocatore
+        
+        // --- PARAMETRI GIOCATORE ---
+        const playerSpeed = 150.0; // Velocità di movimento del giocatore (ridotta per un controllo più preciso)
+        const gravity = 20.0; // Forza di gravità applicata (valore bilanciato)
+        const jumpHeight = 12.0; // Altezza del salto
+        const mouseSensitivity = 0.003; // Sensibilità del mouse (AUMENTATA per un controllo più fluido)
+        let isDashing = false; // Il giocatore sta eseguendo un dash
+        let canDash = true; // Il giocatore può eseguire un dash
+        const dashSpeed = 500; // Velocità del dash
+        const dashCooldown = 1500; // Tempo di ricarica del dash in ms
+        const dashEffectDuration = 300; // Durata dell'effetto visivo del dash in ms
+        let isDashEffectActive = false; // Flag per l'effetto visivo del dash
+
+        let playerHealth = 100; // Salute attuale del giocatore
+        const maxHealth = 100; // Salute massima del giocatore
+        const damageOverlayDuration = 300; // Durata dell'overlay rosso quando si subisce danno in ms
+        
+        // --- SISTEMA DI COMBO ---
+        let comboCount = 0; // Contatore delle combo
+        let comboTimeout; // Timer per la scadenza della combo
+        const comboDuration = 3000; // Durata massima della combo in ms
+        let lastKillTime = 0; // Tempo dell'ultima uccisione per le combo
+        
+        // --- OGGETTI DI GIOCO ---
+        let targets = []; // Array che contiene tutti i nemici presenti nella scena
+        let worldObjects = []; // Array che contiene gli oggetti statici del mondo (pavimento, ostacoli)
+        let pickups = []; // Array che contiene i pickup (munizioni, salute)
+        let score = 0; // Punteggio attuale del giocatore
+        let highScore = localStorage.getItem('doomslayerHighScore') || 0; // Record di punteggio, salvato localmente
+        const raycaster = new THREE.Raycaster(); // Usato per rilevare collisioni (es. spari, attacchi melee)
+        let prevTime = performance.now(); // Tempo del frame precedente, inizializzato qui per il primo delta
+
+        // --- SISTEMA ARMI ---
+        const weapons = {
+            pistol: { // Pistola: arma base
+                damage: 10, // Danno per colpo
+                ammo: 15, // Munizioni attuali
+                maxAmmo: 15, // Munizioni massime
+                fireRate: 200, // Velocità di fuoco in ms (tempo tra un colpo e l'altro)
+                rechargeTime: 1000, // Tempo di ricarica in ms
+                ready: true, // L'arma è pronta per sparare
+                projectiles: 1 // Numero di proiettili sparati per colpo
+            },
+            shotgun: { // Fucile a pompa: danno elevato a corto raggio
+                damage: 25,
+                ammo: 8,
+                maxAmmo: 8,
+                fireRate: 800,
+                rechargeTime: 2500,
+                ready: true,
+                projectiles: 5 // Effetto "spread" con 5 proiettili
+            },
+            rifle: { // Fucile: danno medio, alta velocità di fuoco
+                damage: 12,
+                ammo: 30,
+                maxAmmo: 30,
+                fireRate: 100,
+                rechargeTime: 1800,
+                ready: true,
+                projectiles: 1
+            },
+            chainsaw: { // Motosega: attacco melee, danno elevato, cooldown
+                damage: 75, // Danno per attacco melee
+                range: 15, // Raggio d'azione dell'attacco melee
+                cooldown: 2000, // Cooldown tra attacchi melee in ms
+                ready: true,
+                projectiles: 1 // Non applicabile direttamente, ma per coerenza
+            }
+        };
+        let currentWeapon = 'pistol'; // Arma attualmente selezionata dal giocatore
+
+        // --- ELEMENTI UI (Interfaccia Utente) ---
+        const blocker = document.getElementById('blocker'); // Schermata di blocco iniziale
+        const startButton = document.getElementById('start-button'); // Pulsante per iniziare il gioco
+        const scoreEl = document.getElementById('score'); // Elemento per mostrare il punteggio
+        const healthEl = document.getElementById('health'); // Elemento per mostrare la salute
+        const ammoEl = document.getElementById('ammo'); // Elemento per mostrare le munizioni
+        const dashIndicator = document.getElementById('dash-indicator'); // Indicatore stato del dash
+        const hitmarker = document.getElementById('hitmarker'); // Indicatore di colpo a segno
+        const damageOverlay = document.getElementById('damage-overlay'); // Overlay per danni subiti
+        const comboIndicator = document.getElementById('combo-indicator'); // Indicatore combo
+        const comboCountEl = document.getElementById('combo-count'); // Contatore combo
+        const comboTimer = document.getElementById('combo-timer'); // Barra tempo combo
+        const scoreProgress = document.getElementById('score-progress'); // Barra progresso punteggio
+        const healthProgress = document.getElementById('health-progress'); // Barra progresso salute
+        const ammoProgress = document.getElementById('ammo-progress'); // Barra progresso munizioni
+        const menuScoreEl = document.getElementById('menu-score'); // Punteggio nel menu iniziale
+        const highScoreEl = document.getElementById('high-score'); // Record nel menu iniziale
+        const enemiesCountEl = document.getElementById('enemies-count'); // Contatore nemici nel menu
+        const notifications = document.getElementById('notifications'); // Contenitore per notifiche temporanee
+        const weaponHud = document.getElementById('weapon-hud'); // HUD delle armi
+        const pistolIcon = document.getElementById('pistol-icon'); // Icona pistola
+        const shotgunIcon = document.getElementById('shotgun-icon'); // Icona fucile a pompa
+        const rifleIcon = document.getElementById('rifle-icon'); // Icona fucile
+        const chainsawIcon = document.getElementById('chainsaw-icon'); // Icona motosega
+        const killMessagesContainer = document.getElementById('kill-messages-container'); // Contenitore per messaggi di uccisione
+        const gameOverScreen = document.getElementById('game-over-screen'); // Schermata di Game Over
+        const finalScoreEl = document.getElementById('final-score'); // Punteggio finale nella schermata Game Over
+        const finalHighScoreEl = document.getElementById('final-high-score'); // Record nella schermata Game Over
+        const restartButton = document.getElementById('restart-button'); // Pulsante per riavviare il gioco
+
+        // Aggiorna il record nel menu iniziale con i dati salvati
+        highScoreEl.textContent = highScore;
+        
+        // --- FUNZIONI DI INIZIALIZZAZIONE E GIOCO ---
+        // Funzione principale di inizializzazione della scena Three.js e degli elementi di gioco
+        function init() {
+            console.log("Inizializzazione del gioco...");
+
+            // Crea la scena
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a0a); // Sfondo molto scuro per un'atmosfera cupa
+            // La nebbia è utile per nascondere i bordi lontani della mappa, soprattutto se è molto grande.
+            scene.fog = new THREE.FogExp2(0x1a0a0a, 0.0005); // Nebbia esponenziale per simulare profondità (meno densa per mappa più grande)
+            
+            // Crea la telecamera (FOV 75 gradi, proporzioni finestra, near/far per il rendering)
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.y = 10; // Posizione iniziale del giocatore (altezza dal pavimento)
+            
+            // Gestione del Pointer Lock API per bloccare il mouse e controllare la telecamera
+            startButton.addEventListener('click', () => {
+                document.body.requestPointerLock(); // Richiede il blocco del puntatore
+                // showNotification('PROTOCOLLO ATTIVATO', 'orange'); // Notifica l'inizio - RIMOSSO
+            });
+
+            document.addEventListener('pointerlockchange', () => {
+                if (document.pointerLockElement === document.body) {
+                    // Se il puntatore è bloccato (gioco attivo)
+                    blocker.style.display = 'none'; // Nasconde la schermata iniziale
+                    dashIndicator.style.display = 'block'; // Mostra l'indicatore dash
+                    document.addEventListener('mousemove', onMouseMove, false); // Abilita controllo mouse
+                    updateHUD(); // Aggiorna l'HUD
+                    console.log("PointerLock attivo, gioco avviato.");
+                } else {
+                    // Se il puntatore è rilasciato (pausa o fine gioco)
+                    blocker.style.display = 'flex'; // Mostra la schermata iniziale
+                    dashIndicator.style.display = 'none'; // Nasconde l'indicatore dash
+                    document.removeEventListener('mousemove', onMouseMove, false); // Disabilita controllo mouse
+                    updateMenuStats(); // Aggiorna le statistiche nel menu
+                    console.log("PointerLock disattivo, gioco in pausa o terminato.");
+                }
+            });
+            
+            // Crea il renderizzatore WebGL
+            renderer = new THREE.WebGLRenderer({ antialias: true }); // Antialiasing per bordi più lisci
+            renderer.setSize(window.innerWidth, window.innerHeight); // Imposta la dimensione del renderizzatore alla finestra
+            renderer.shadowMap.enabled = true; // Abilita le ombre nella scena
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Tipo di ombre (morbide)
+            document.body.appendChild(renderer.domElement); // Aggiunge il canvas al corpo del documento
+            
+            // --- LUCI AVANZATE ---
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.6); // Luce ambientale: illumina uniformemente
+            scene.add(ambientLight);
+            
+            const dirLight = new THREE.DirectionalLight(0xff8c69, 1.2); // Luce direzionale: simula il sole (con colore caldo)
+            dirLight.position.set(-5, 20, 5); // Posizione della luce direzionale
+            dirLight.castShadow = true; // Permette alla luce di proiettare ombre
+            dirLight.shadow.mapSize.width = 2048; // Risoluzione mappa ombre
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 0.5; // Distanza di clipping della telecamera delle ombre
+            dirLight.shadow.camera.far = 500;
+            dirLight.shadow.camera.left = -100; // Limiti della telecamera delle ombre
+            dirLight.shadow.camera.right = 100;
+            dirLight.shadow.camera.top = 100;
+            dirLight.shadow.camera.bottom = -100;
+            scene.add(dirLight); // Aggiunge la luce alla scena
+            
+            // --- MONDO DI GIOCO MIGLIORATO ---
+            // Pavimento con texture e materiali PBR (Physically Based Rendering)
+            const floorGeometry = new THREE.PlaneGeometry(1000, 1000); // MAPPA PIÙ GRANDE (da 500 a 1000)
+            const floorMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x222222, // Colore scuro
+                roughness: 0.8, // Ruvidità (quanto la luce si disperde)
+                metalness: 0.2 // Metallicità (quanto il materiale riflette come un metallo)
+            });
+            const floor = new THREE.Mesh(floorGeometry, floorMaterial); // Crea il mesh del pavimento
+            floor.rotation.x = -Math.PI / 2; // Ruota il pavimento per farlo stare orizzontale
+            floor.receiveShadow = true; // Il pavimento riceve le ombre
+            scene.add(floor); // Aggiunge il pavimento alla scena
+            worldObjects.push(floor); // Aggiunge al gruppo di oggetti del mondo
+
+            // Aggiungi dettagli al pavimento (griglia) per un look più tecnologico
+            const gridTexture = new THREE.TextureLoader().load('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAAABmJLR0QA/wD/AP+gvaeTAAAA+UlEQVQ4y+3UMUoDQRTG8Z8psJBUKTyAR7ATvIBgY2FhY2FhY2FhY2FhY2FhY2FhY2FhY2FhY2FhYWEhJhY7C7vJ7iYpBB94zDDz5vvmzZsZ/qdGmGGJFV5xhwOc4h5POMc+znCHZ1zhAqc4wQ1ecI1DnOEWr7jBAU5wg2dcYh9HuMYTLrCHQ1zhERfYxT4u8YBz7GAX57jHGXawgzPc4RQzbOMMtzjBNqY4xQ2OsYVNHOMaR9jEBg5xiUNsYB37OMc+1rGGPRxjD6tYxQ72sYMVLGMLW9jEMv4mfgG2jVQzQZqVJAAAAABJRU5ErkJggg==');
+            gridTexture.wrapS = gridTexture.wrapT = THREE.RepeatWrapping; // Ripeti la texture
+            gridTexture.repeat.set(100, 100); // RIPETIZIONE GRIGLIA PROPORZIONALE ALLA MAPPA (da 50 a 100)
+            
+            const floorGrid = new THREE.Mesh(
+                new THREE.PlaneGeometry(1000, 1000), // MAPPA PIÙ GRANDE
+                new THREE.MeshStandardMaterial({
+                    map: gridTexture, // Applica la texture della griglia
+                    transparent: true, // Permette la trasparenza
+                    opacity: 0.1, // Opacità ridotta per un effetto sottile
+                    roughness: 0.9,
+                    metalness: 0.1
+                })
+            );
+            floorGrid.rotation.x = -Math.PI / 2;
+            floorGrid.position.y = 0.01; // Leggermente sopra il pavimento per evitare problemi di rendering (z-fighting)
+            scene.add(floorGrid);
+            
+            // Ostacoli migliorati: aggiunge blocchi nell'arena
+            const boxGeometry = new THREE.BoxGeometry(20, 40, 20); // Geometria di una scatola
+            const boxEdges = new THREE.EdgesGeometry(boxGeometry); // Geometria dei bordi della scatola
+            
+            for (let i = 0; i < 50; i++) { // Aumentato il numero di ostacoli per la mappa più grande
+                const boxMaterial = new THREE.MeshStandardMaterial({ 
+                    color: 0x552211, // Colore marrone scuro
+                    metalness: 0.7, 
+                    roughness: 0.3,
+                    emissive: 0x221100, // Colore emissivo per un leggero bagliore
+                    emissiveIntensity: 0.1
+                });
+                
+                const box = new THREE.Mesh(boxGeometry, boxMaterial); // Crea il mesh della scatola
+                box.position.set(
+                    Math.random() * 980 - 490, // Posizione X casuale, adattata alla nuova arena
+                    20, // Altezza fissa degli ostacoli
+                    Math.random() * 980 - 490 // Posizione Z casuale, adattata alla nuova arena
+                );
+                box.castShadow = true; // Proietta ombre
+                box.receiveShadow = true; // Riceve ombre
+                
+                // Aggiungi bordi luminosi per un look più "cyberpunk"
+                const edges = new THREE.LineSegments(
+                    boxEdges,
+                    new THREE.LineBasicMaterial({ color: 0xff4500, transparent: true, opacity: 0.5 }) // Colore arancione-rosso, semi-trasparente
+                );
+                box.add(edges); // Aggiunge i bordi alla scatola
+                
+                scene.add(box); // Aggiunge la scatola alla scena
+                worldObjects.push(box); // Aggiunge al gruppo di oggetti del mondo
+            }
+            
+            // Gestione eventi: ascoltatori per interazioni utente
+            window.addEventListener('resize', onWindowResize, false); // Ridimensionamento finestra
+            document.addEventListener('keydown', onKeyDown, false); // Tasto premuto
+            document.addEventListener('keyup', onKeyUp, false); // Tasto rilasciato
+            document.addEventListener('click', shoot, false); // Click del mouse (sparo)
+            document.addEventListener('wheel', onMouseWheel, false); // Rotella del mouse (cambio arma)
+            restartButton.addEventListener('click', resetGame); // Pulsante riavvia gioco
+            
+            // Genera nemici iniziali all'avvio del gioco
+            spawnEnemies(10); // Inizia con 10 nemici
+            
+            // Aggiorna contatore nemici nel menu e l'HUD
+            updateEnemiesCount();
+            updateHUD();
+            activateWeapon(currentWeapon); // Attiva l'arma iniziale
+            console.log("Inizializzazione completata. Pronto per l'animazione.");
+        }
+        
+        // Funzione per generare un numero specificato di nemici
+        function spawnEnemies(count) {
+            for (let i = 0; i < count; i++) {
+                spawnTarget(); // Chiama la funzione per generare un singolo nemico
+            }
+            console.log(`Spawnati ${count} nemici. Totale nemici: ${targets.length}`);
+        }
+
+        // Funzione per generare un singolo nemico con tipo casuale
+        function spawnTarget() {
+            // Definisce i tipi di nemici con le loro proprietà
+            const enemyTypes = [
+                { name: 'Imp', color: 0xff0000, size: 6, health: 30, speed: 0.5, damage: 10, meshType: 'sphere' }, // Velocità ridotta (da 1.5 a 0.5)
+                { name: 'Cacodemon', color: 0x00ff00, size: 8, health: 50, speed: 0.3, damage: 20, meshType: 'icosahedron' }, // Velocità ridotta (da 1.0 a 0.3)
+                { name: 'Baron', color: 0x0000ff, size: 10, health: 100, speed: 0.2, damage: 30, meshType: 'box' } // Velocità ridotta (da 0.8 a 0.2)
+            ];
+            const type = enemyTypes[Math.floor(Math.random() * enemyTypes.length)]; // Seleziona un tipo casuale
+
+            let targetGeometry;
+            // Crea la geometria del nemico in base al tipo
+            switch (type.meshType) {
+                case 'sphere': targetGeometry = new THREE.SphereGeometry(type.size, 32, 32); break;
+                case 'icosahedron': targetGeometry = new THREE.IcosahedronGeometry(type.size, 0); break;
+                case 'box': targetGeometry = new THREE.BoxGeometry(type.size, type.size, type.size); break;
+            }
+            
+            // Crea il materiale del nemico
+            const targetMaterial = new THREE.MeshStandardMaterial({ 
+                color: type.color, 
+                emissive: type.color, 
+                emissiveIntensity: 0.3,
+                metalness: 0.8, 
+                roughness: 0.2 
+            });
+            
+            const target = new THREE.Mesh(targetGeometry, targetMaterial); // Crea il mesh del nemico
+            target.position.set(
+                Math.random() * 980 - 490, // Posizione X casuale, adattata alla nuova arena
+                type.size, // Altezza (per posizionarlo sopra il pavimento)
+                Math.random() * 980 - 490 // Posizione Z casuale, adattata alla nuova arena
+            );
+            target.castShadow = true; // Proietta ombre
+            target.receiveShadow = true; // Riceve ombre
+            
+            // Aggiunge dati personalizzati al nemico (userData)
+            target.userData = {
+                type: type.name, // Nome del tipo di nemico
+                speed: type.speed, // Velocità di movimento
+                direction: new THREE.Vector3( // Direzione iniziale casuale
+                    Math.random() - 0.5,
+                    0,
+                    Math.random() - 0.5
+                ).normalize(),
+                health: type.health, // Salute attuale
+                maxHealth: type.health, // Salute massima
+                damage: type.damage, // Danno che infligge
+                lastAttackTime: 0, // Ultimo attacco
+                attackCooldown: 1000 + Math.random() * 1000 // Cooldown casuale per l'attacco in ms
+            };
+            
+            scene.add(target); // Aggiunge il nemico alla scena
+            targets.push(target); // Aggiunge il nemico all'array dei targets
+            updateEnemiesCount(); // Aggiorna il contatore dei nemici
+            console.log(`Spawnato un nemico di tipo: ${type.name}.`);
+        }
+
+        // Funzione per sparare con l'arma corrente
+        function shoot() {
+            // Controlla se il pointer lock è attivo, l'arma è pronta e ci sono munizioni
+            if (document.pointerLockElement !== document.body || !weapons[currentWeapon].ready || weapons[currentWeapon].ammo <= 0) {
+                if (weapons[currentWeapon].ammo <= 0) {
+                    // showNotification('MUNIZIONI SCARSE!', 'red'); // RIMOSSO
+                    // Simula suono proiettile a vuoto
+                    const emptySound = document.createElement('div');
+                    emptySound.textContent = '🫙 Click!';
+                    emptySound.style.position = 'fixed';
+                    emptySound.style.bottom = '20px';
+                    emptySound.style.right = '20px';
+                    emptySound.style.opacity = '0';
+                    document.body.appendChild(emptySound);
+                    setTimeout(() => emptySound.remove(), 100);
+                }
+                console.log("Impossibile sparare: condizioni non soddisfatte.");
+                return; // Esce dalla funzione se non può sparare
+            }
+            
+            weapons[currentWeapon].ready = false; // Imposta l'arma come non pronta
+            weapons[currentWeapon].ammo--; // Diminuisce le munizioni
+            updateHUD(); // Aggiorna l'HUD
+            
+            // Effetto di rinculo della telecamera
+            camera.rotation.x += 0.01 * (currentWeapon === 'shotgun' ? 3 : 1); // Rinculo maggiore per shotgun
+            
+            // Suono sparo simulato
+            const shootSound = document.createElement('div');
+            shootSound.textContent = '🔊💥 Bang!';
+            shootSound.style.position = 'fixed';
+            shootSound.style.bottom = '20px';
+            shootSound.style.right = '20px';
+            shootSound.style.opacity = '0';
+            document.body.appendChild(shootSound);
+            setTimeout(() => shootSound.remove(), 100);
+
+            // Per ogni proiettile (utile per fucile a pompa con effetto spread)
+            for (let i = 0; i < weapons[currentWeapon].projectiles; i++) {
+                raycaster.setFromCamera({ 
+                    x: (Math.random() - 0.5) * (currentWeapon === 'shotgun' ? 0.2 : 0), // Spread per shotgun
+                    y: (Math.random() - 0.5) * (currentWeapon === 'shotgun' ? 0.2 : 0)
+                }, camera); // Crea un raggio dal centro della telecamera
+                const intersects = raycaster.intersectObjects(targets); // Trova le intersezioni con i nemici
+                
+                if (intersects.length > 0) {
+                    const intersectedObject = intersects[0].object; // Il primo oggetto colpito
+                    
+                    // Applica danno al nemico
+                    intersectedObject.userData.health -= weapons[currentWeapon].damage;
+                    console.log(`Colpito ${intersectedObject.userData.type}! Salute residua: ${intersectedObject.userData.health}`);
+                    
+                    // showDamageIndicator(weapons[currentWeapon].damage, intersectedObject.position); // Mostra un indicatore di danno sul nemico colpito - RIMOSSO
+                    
+                    if (intersectedObject.userData.health <= 0) {
+                        // Se il nemico è stato eliminato
+                        killTarget(intersectedObject, intersects[0].point, false); // Chiama la funzione per gestire l'uccisione (non melee)
+                    } else {
+                        // Se il nemico è stato colpito ma non eliminato
+                        showHitmarker(false); // Mostra hitmarker semplice
+                    }
+                } else {
+                    // Se non è stato colpito nessun bersaglio
+                    showHitmarker(false); // Mostra hitmarker semplice (mancato)
+                }
+            }
+            
+            // Ricarica automatica se le munizioni sono finite (solo per l'arma corrente)
+            if (weapons[currentWeapon].ammo === 0) {
+                reloadCurrentWeapon();
+            }
+
+            // Imposta il cooldown dell'arma
+            setTimeout(() => {
+                weapons[currentWeapon].ready = true;
+            }, weapons[currentWeapon].fireRate);
+        }
+
+        // Funzione per l'attacco melee (motosega)
+        function meleeAttack() {
+            // Controlla se il pointer lock è attivo e la motosega è pronta
+            if (document.pointerLockElement !== document.body || !weapons.chainsaw.ready) {
+                console.log("Impossibile attaccare melee: condizioni non soddisfatte.");
+                return;
+            }
+
+            weapons.chainsaw.ready = false; // Imposta la motosega come non pronta
+            // showNotification('MOTOSEGA ATTIVA!', 'orange'); // Notifica l'attivazione - RIMOSSO
+
+            // Suono motosega simulato
+            const chainsawSound = document.createElement('div');
+            chainsawSound.textContent = ' chainsaw VROOM!';
+            chainsawSound.style.position = 'fixed';
+            chainsawSound.style.bottom = '20px';
+            chainsawSound.style.right = '20px';
+            chainsawSound.style.opacity = '0';
+            document.body.appendChild(chainsawSound);
+            setTimeout(() => chainsawSound.remove(), 200);
+
+            // Raycast per l'attacco melee (corto raggio)
+            raycaster.setFromCamera({ x: 0, y: 0 }, camera); // Raggio dal centro della telecamera
+            const intersects = raycaster.intersectObjects(targets); // Trova intersezioni con i nemici
+
+            let hit = false;
+            for (const intersect of intersects) {
+                if (intersect.distance < weapons.chainsaw.range) { // Se il nemico è nel raggio melee
+                    const intersectedObject = intersect.object;
+                    intersectedObject.userData.health -= weapons.chainsaw.damage; // Applica danno
+                    // showDamageIndicator(weapons.chainsaw.damage, intersectedObject.position); // Mostra indicatore danno - RIMOSSO
+                    hit = true; // Colpito a segno
+                    console.log(`Colpito ${intersectedObject.userData.type} con motosega! Salute residua: ${intersectedObject.userData.health}`);
+
+                    if (intersectedObject.userData.health <= 0) {
+                        // Nemico eliminato con melee (Glory Kill like)
+                        killTarget(intersectedObject, intersect.point, true); // Chiama la funzione per l'uccisione (melee)
+                    }
+                }
+            }
+            showHitmarker(hit); // Mostra hitmarker
+
+            // Cooldown della motosega
+            setTimeout(() => {
+                weapons.chainsaw.ready = true;
+            }, weapons.chainsaw.cooldown);
+        }
+
+        // Funzione per gestire l'eliminazione di un nemico
+        function killTarget(targetObject, impactPoint, isMeleeKill) {
+            scene.remove(targetObject); // Rimuove il nemico dalla scena
+            targets = targets.filter(t => t !== targetObject); // Rimuove il nemico dall'array
+            
+            console.log(`Nemico ${targetObject.userData.type} eliminato.`);
+
+            // showKillMessage(targetObject.userData.type); // Mostra un messaggio di uccisione specifico per il tipo di nemico - RIMOSSO
+
+            // Suono di uccisione simulato
+            const killSound = document.createElement('div');
+            killSound.textContent = '💀💥 Splat!'; 
+            killSound.style.position = 'fixed';
+            killSound.style.bottom = '20px';
+            killSound.style.right = '20px';
+            killSound.style.opacity = '0';
+            document.body.appendChild(killSound);
+            setTimeout(() => killSound.remove(), 100);
+
+            // Sistema di punteggio con combo
+            const now = Date.now();
+            if (now - lastKillTime < comboDuration) {
+                comboCount++; // Aumenta la combo se l'uccisione è avvenuta in tempo
+                updateCombo();
+            } else {
+                comboCount = 1; // Inizia una nuova combo
+            }
+            
+            lastKillTime = now; // Aggiorna il tempo dell'ultima uccisione
+            
+            let points = 10 * comboCount + targetObject.userData.maxHealth / 10; // Calcola punti (bonus combo e salute nemico)
+            let healthGain = 0; // Guadagno salute
+            let ammoGain = 0; // Guadagno munizioni
+
+            if (isMeleeKill) { // Se l'uccisione è avvenuta con attacco melee (Glory Kill)
+                points *= 2; // Punti bonus raddoppiati
+                healthGain = 20; // Guadagno salute da "Glory Kill"
+                ammoGain = 10; // Guadagno munizioni da "Glory Kill"
+                // showNotification('GLORY KILL!', 'red'); // Notifica la Glory Kill - RIMOSSO
+            }
+
+            score += points; // Aggiunge punti al punteggio
+            playerHealth = Math.min(maxHealth, playerHealth + healthGain); // Aumenta la salute (max fino a maxHealth)
+            // Se l'arma corrente non è la motosega (che non usa munizioni), ricarica le munizioni
+            if (currentWeapon !== 'chainsaw') {
+                weapons[currentWeapon].ammo = Math.min(weapons[currentWeapon].maxAmmo, weapons[currentWeapon].ammo + ammoGain); 
+            }
+            
+            // showPoints(points, impactPoint); // Mostra i punti guadagnati - RIMOSSO
+            
+            createExplosion(impactPoint); // Crea un'esplosione nel punto di impatto
+            
+            // Spawna un nuovo nemico dopo un breve ritardo
+            setTimeout(spawnTarget, 1000); 
+            
+            // Possibilità di far cadere pickup (meno probabile se Glory Kill già dà risorse)
+            if (!isMeleeKill && Math.random() < 0.3) { // 30% di possibilità per pickup se non è una melee kill
+                spawnPickup(impactPoint);
+            }
+            updateHUD(); // Aggiorna l'HUD dopo l'uccisione
+        }
+
+        // Funzione per mostrare un indicatore di danno numerico sopra il nemico - NON USATA PIÙ
+        function showDamageIndicator(damage, position) {
+            // Questa funzione è stata disabilitata per rimuovere i messaggi testuali fastidiosi.
+            // Il log della console rimane per il debug.
+            console.log(`Danno inflitto: -${damage}`);
+        }
+
+        // Funzione per ricaricare l'arma corrente
+        function reloadCurrentWeapon() {
+            // Controlla se l'arma può essere ricaricata e se non è già in ricarica
+            if (weapons[currentWeapon].ammo < weapons[currentWeapon].maxAmmo && weapons[currentWeapon].ready) {
+                weapons[currentWeapon].ready = false; // L'arma non è pronta per sparare durante la ricarica
+                // showNotification('RICARICA IN CORSO...', 'red'); // Notifica la ricarica - RIMOSSO
+
+                // Suono ricarica (simulato)
+                const reloadSound = document.createElement('div');
+                reloadSound.textContent = '🔄 Click-clack!'; 
+                reloadSound.style.position = 'fixed';
+                reloadSound.style.bottom = '20px';
+                reloadSound.style.right = '20px';
+                reloadSound.style.opacity = '0';
+                document.body.appendChild(reloadSound);
+                setTimeout(() => reloadSound.remove(), 100);
+
+                ammoEl.classList.add('reloading'); // Aggiunge classe CSS per animazione di ricarica
+                
+                setTimeout(() => { 
+                    weapons[currentWeapon].ammo = weapons[currentWeapon].maxAmmo; // Ricarica le munizioni al massimo
+                    weapons[currentWeapon].ready = true; // L'arma è di nuovo pronta
+                    updateHUD(); // Aggiorna l'HUD
+                    // showNotification('RICARICA COMPLETATA', 'orange'); // Notifica la fine della ricarica - RIMOSSO
+                    ammoEl.classList.remove('reloading'); // Rimuove classe CSS di animazione
+                }, weapons[currentWeapon].rechargeTime);
+                console.log(`Ricarica ${currentWeapon} avviata.`);
+            } else {
+                console.log(`Impossibile ricaricare ${currentWeapon}: già piena o non pronta.`);
+            }
+        }
+        
+        // Funzione per mostrare i punti guadagnati - NON USATA PIÙ
+        function showPoints(points, position) {
+            // Questa funzione è stata disabilitata per rimuovere i messaggi testuali fastidiosi.
+            // Il log della console rimane per il debug.
+            console.log(`Punti guadagnati: +${points}`);
+        }
+        
+        // Funzione per mostrare l'hitmarker (indicatore di colpo)
+        function showHitmarker(hit) {
+            hitmarker.style.opacity = '1'; // Rende visibile l'hitmarker
+            
+            if (hit) { // Se è un colpo a segno (true)
+                hitmarker.style.transform = 'translate(-50%, -50%) scale(1.5)'; // Effetto di scala per impatto maggiore
+                setTimeout(() => {
+                    hitmarker.style.transform = 'translate(-50%, -50%) scale(1)';
+                    hitmarker.style.opacity = '0'; // Svanisce dopo poco
+                }, 100);
+            } else { // Se è un colpo mancato (false)
+                setTimeout(() => {
+                    hitmarker.style.opacity = '0'; // Svanisce semplicemente
+                }, 100);
+            }
+        }
+        
+        // Funzione per mostrare notifiche temporanee al centro dello schermo - NASCOSTA TRAMITE CSS E CHIAMATE COMMENTATE
+        function showNotification(text, color) {
+            // Questa funzione è stata disabilitata per rimuovere i messaggi testuali fastidiosi.
+            // Puoi riattivarla rimuovendo 'display: none;' dal CSS di #notifications e ripristinando le chiamate a questa funzione.
+            console.log(`Notifica: ${text}`);
+        }
+
+        // Funzione per mostrare i messaggi di uccisione dei nemici (es. "IMP DISTRUTTO!") - NASCOSTA TRAMITE CSS
+        function showKillMessage(enemyType) {
+            // Questa funzione è stata disabilitata per rimuovere i messaggi testuali fastidiosi.
+            // Puoi riattivarla rimuovendo 'display: none;' dal CSS di #kill-messages-container e .kill-message e ripristinando le chiamate a questa funzione.
+            console.log(`Ucciso: ${enemyType.toUpperCase()}`);
+        }
+        
+        // Funzione per aggiornare l'indicatore di combo
+        function updateCombo() {
+            if (comboCount > 1) { // Le combo partono da 2x
+                comboIndicator.classList.remove('hidden'); // Rende visibile l'indicatore
+                comboCountEl.textContent = `${comboCount}x`; // Aggiorna il contatore
+
+                // Animazione di scala per il contatore combo
+                comboCountEl.style.transform = 'scale(1.2)';
+                setTimeout(() => {
+                    comboCountEl.style.transform = 'scale(1)';
+                }, 200);
+                
+                // Barra timer combo: resetta e avvia l'animazione di svuotamento
+                clearTimeout(comboTimeout); // Cancella qualsiasi timer precedente
+                comboTimer.firstElementChild.style.width = '100%'; // Riempie la barra
+                comboTimer.firstElementChild.style.transition = 'none'; // Rimuove la transizione per un reset istantaneo
+                
+                setTimeout(() => {
+                    comboTimer.firstElementChild.style.transition = `width ${comboDuration}ms linear`; // Applica la transizione
+                    comboTimer.firstElementChild.style.width = '0%'; // Svuota la barra nel tempo
+                }, 10); // Piccolo ritardo per applicare il "none" prima
+
+                // Imposta il timer per resettare la combo se non ci sono altre uccisioni
+                comboTimeout = setTimeout(() => {
+                    comboIndicator.classList.add('hidden'); // Nasconde l'indicatore
+                    if (comboCount >= 5) { // Notifica per combo elevate
+                        // showNotification(`COMBO x${comboCount}!`, 'red'); // RIMOSSO
+                    }
+                    comboCount = 0; // Reset della combo
+                }, comboDuration);
+            }
+        }
+        
+        // Funzione per creare un'esplosione visiva
+        function createExplosion(position) {
+            // Particelle di esplosione
+            const particleCount = 50; // Numero di particelle
+            const particles = new THREE.BufferGeometry(); // Geometria per le particelle
+            const pMaterial = new THREE.PointsMaterial({ 
+                color: 0xFF4500, // Colore delle particelle (arancione-rosso)
+                size: 1.2, // Dimensione delle particelle
+                blending: THREE.AdditiveBlending, // Modalità di fusione per un effetto luminoso
+                transparent: true, // Permette la trasparenza
+                opacity: 0.8, // Opacità iniziale
+                depthWrite: false // Non scrive nel depth buffer per evitare problemi di rendering
+            });
+            
+            const pPositions = []; // Array per le posizioni delle particelle
+            const pVelocities = []; // Array per le velocità delle particelle
+            const pSizes = []; // Array per le dimensioni delle particelle
+            
+            for (let i = 0; i < particleCount; i++) {
+                pPositions.push( // Posizione iniziale casuale intorno al punto di esplosione
+                    position.x + (Math.random() - 0.5) * 5,
+                    position.y + (Math.random() - 0.5) * 5,
+                    position.z + (Math.random() - 0.5) * 5
+                );
+                
+                pVelocities.push( // Velocità iniziale casuale per la dispersione
+                    (Math.random() - 0.5) * 30,
+                    (Math.random() - 0.5) * 30,
+                    (Math.random() - 0.5) * 30
+                );
+                
+                pSizes.push(Math.random() * 1.5 + 0.5); // Dimensione casuale
+            }
+            
+            particles.setAttribute('position', new THREE.Float32BufferAttribute(pPositions, 3)); // Imposta le posizioni
+            particles.setAttribute('size', new THREE.Float32BufferAttribute(pSizes, 1)); // Imposta le dimensioni
+            
+            const particleSystem = new THREE.Points(particles, pMaterial); // Crea il sistema di particelle
+            particleSystem.userData = {
+                velocities: pVelocities, // Salva le velocità per l'aggiornamento
+                life: 60 // Durata delle particelle (60 frame)
+            };
+            
+            scene.add(particleSystem); // Aggiunge il sistema di particelle alla scena
+            
+            // Luce di esplosione temporanea
+            const explosionLight = new THREE.PointLight(0xff4500, 10, 20); // Luce puntiforme arancione-rosso
+            explosionLight.position.copy(position); // Posiziona la luce nel punto di esplosione
+            scene.add(explosionLight); // Aggiunge la luce alla scena
+            
+            // Animazione di dissolvenza della luce
+            let lightIntensity = 10;
+            const lightInterval = setInterval(() => {
+                lightIntensity *= 0.8; // Riduci l'intensità
+                explosionLight.intensity = lightIntensity;
+                
+                if (lightIntensity < 0.1) { // Quando l'intensità è bassa, rimuovi la luce
+                    clearInterval(lightInterval);
+                    scene.remove(explosionLight);
+                }
+            }, 50);
+        }
+        
+        // Funzione per aggiornare lo stato delle esplosioni (particelle)
+        function updateExplosions() {
+            // Nota: Usiamo un ciclo for inverso o creiamo una nuova copia dell'array se si rimuovono elementi durante l'iterazione
+            // qui scene.children viene modificato solo da createExplosion, quindi filter funziona in modo sicuro.
+            const explosionsToRemove = [];
+            scene.children.forEach(child => {
+                // Controlla se l'oggetto è un sistema di particelle con una vita definita
+                if (child.isPoints && child.userData.life !== undefined) {
+                    child.userData.life--; // Diminuisce la vita delle particelle
+                    
+                    if (child.userData.life <= 0) {
+                        // Se la vita è finita, marca per la rimozione
+                        explosionsToRemove.push(child);
+                    } else {
+                        // Aggiorna la posizione delle particelle
+                        const positions = child.geometry.attributes.position.array;
+                        const velocities = child.userData.velocities;
+                        
+                        for (let i = 0; i < positions.length; i += 3) {
+                            positions[i] += velocities[i] * 0.2; // Aggiorna X
+                            positions[i+1] += velocities[i+1] * 0.2; // Aggiorna Y
+                            positions[i+2] += velocities[i+2] * 0.2; // Aggiorna Z
+                            
+                            // Applica gravità alle particelle per farle cadere
+                            velocities[i+1] -= 0.5;
+                        }
+                        
+                        child.geometry.attributes.position.needsUpdate = true; // Notifica a Three.js che le posizioni sono cambiate
+                        
+                        // Riduci l'opacità delle particelle nel tempo per una dissolvenza
+                        child.material.opacity = child.userData.life / 60;
+                    }
+                }
+            });
+
+            // Rimuovi le esplosioni marcate dopo l'iterazione
+            explosionsToRemove.forEach(child => {
+                scene.remove(child);
+                child.geometry.dispose();
+                child.material.dispose();
+            });
+        }
+        
+        // Funzione per aggiornare la logica e il movimento dei nemici
+        function updateTargets(delta) {
+            targets.forEach(target => {
+                // Movimento dei nemici verso il giocatore
+                const playerPosition = camera.position.clone(); // Ottieni la posizione del giocatore
+                const targetDirection = new THREE.Vector3().subVectors(playerPosition, target.position).normalize(); // Calcola la direzione verso il giocatore
+                
+                // Muovi il nemico nella direzione del giocatore
+                target.position.x += targetDirection.x * target.userData.speed;
+                target.position.z += targetDirection.z * target.userData.speed;
+                
+                // Rimbalzo dai bordi dell'arena (anche se ora seguono il giocatore, questo li mantiene nell'arena)
+                const arenaSize = 490; // Adattato alla nuova dimensione della mappa
+                if (target.position.x < -arenaSize) target.position.x = -arenaSize;
+                if (target.position.x > arenaSize) target.position.x = arenaSize;
+                if (target.position.z < -arenaSize) target.position.z = -arenaSize;
+                if (target.position.z > arenaSize) target.position.z = arenaSize;
+                
+                // Assicura che il nemico rimanga sopra il pavimento
+                target.position.y = target.geometry.parameters.radius;
+                
+                // Animazione di "respirazione" o "pulsazione" per i nemici
+                target.scale.y = 1 + Math.sin(Date.now() * 0.002) * 0.1;
+
+                // Attacco del nemico al giocatore
+                const distanceToPlayer = target.position.distanceTo(camera.position); // Calcola la distanza dal giocatore
+                const attackRange = 25; // Raggio entro cui il nemico può attaccare
+                // Se il nemico è abbastanza vicino e il cooldown è passato
+                if (distanceToPlayer < attackRange && Date.now() - target.userData.lastAttackTime > target.userData.attackCooldown) {
+                    takeDamage(target.userData.damage); // Il giocatore subisce danni
+                    // showNotification(`DANNO DA ${target.userData.type.toUpperCase()}`, 'red'); // Notifica il danno - RIMOSSO
+                    target.userData.lastAttackTime = Date.now(); // Aggiorna l'ultimo tempo di attacco
+                    console.log(`Giocatore danneggiato da ${target.userData.type}. Salute residua: ${playerHealth}`);
+                }
+            });
+        }
+
+        // Gestione movimento del mouse per la telecamera (look around)
+        function onMouseMove(event) {
+            if (document.pointerLockElement !== document.body) return; // Funziona solo se il pointer lock è attivo
+            
+            const movementX = event.movementX || 0; // Movimento orizzontale del mouse
+            const movementY = event.movementY || 0; // Movimento verticale del mouse
+            
+            // Applica la sensibilità al movimento del mouse per ruotare la telecamera
+            camera.rotation.y -= movementX * mouseSensitivity; // Ruota la telecamera orizzontalmente
+            camera.rotation.x -= movementY * mouseSensitivity; // Ruota la telecamera verticalmente
+            
+            // Limita la rotazione verticale per evitare capovolgimenti (tra -90 e +90 gradi)
+            camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x));
+        }
+        
+        // Gestione tasti premuti
+        function onKeyDown(event) {
+            switch (event.code) {
+                case 'KeyW': moveForward = true; break;
+                case 'KeyA': moveLeft = true; break;
+                case 'KeyS': moveBackward = true; break;
+                case 'KeyD': moveRight = true; break;
+                case 'Space': 
+                    if (canJump) { // Permette il salto solo se il giocatore è a terra
+                        playerVelocity.y = jumpHeight; // Applica la forza del salto
+                        canJump = false; // Non può saltare di nuovo in aria
+                        console.log("Salto!");
+                    }
+                    break;
+                case 'ShiftLeft': // Tasto Shift sinistro per il dash
+                case 'ShiftRight': // Tasto Shift destro per il dash
+                    if (canDash && !isDashing) { // Se può fare il dash e non lo sta già facendo
+                        isDashing = true; // Imposta il flag di dash
+                        isDashEffectActive = true; // Attiva l'effetto visivo del dash
+                        // showNotification('DASH ATTIVATO', 'orange'); // Notifica il dash - RIMOSSO
+                        setTimeout(() => { 
+                            isDashEffectActive = false; 
+                            // updateHUD(); // L'HUD viene aggiornato dal ciclo animate, non qui
+                        }, dashEffectDuration); // Disattiva l'effetto visivo dopo la durata
+                        setTimeout(() => { 
+                            canDash = true; 
+                            updateHUD(); 
+                        }, dashCooldown); // Riattiva il dash dopo il cooldown
+                        console.log("Dash avviato!");
+                    }
+                    break;
+                case 'KeyR': // Tasto R per ricaricare l'arma
+                    reloadCurrentWeapon();
+                    break;
+                case 'KeyF': // Tasto F per l'attacco melee (motosega)
+                    meleeAttack();
+                    break;
+            }
+        }
+        
+        // Gestione tasti rilasciati
+        function onKeyUp(event) {
+            switch (event.code) {
+                case 'KeyW': moveForward = false; break;
+                case 'KeyA': moveLeft = false; break;
+                case 'KeyS': moveBackward = false; break;
+                case 'KeyD': moveRight = false; break;
+            }
+        }
+
+        // Funzione per il cambio arma tramite la rotella del mouse
+        function onMouseWheel(event) {
+            if (document.pointerLockElement !== document.body) return; // Funziona solo se il pointer lock è attivo
+
+            const weaponKeys = Object.keys(weapons); // Ottiene i nomi di tutte le armi
+            let currentIndex = weaponKeys.indexOf(currentWeapon); // Trova l'indice dell'arma corrente
+
+            if (event.deltaY < 0) { // Scroll up (rotella verso l'alto)
+                currentIndex = (currentIndex - 1 + weaponKeys.length) % weaponKeys.length; // Passa all'arma precedente (ciclico)
+            } else { // Scroll down (rotella verso il basso)
+                currentIndex = (currentIndex + 1) % weaponKeys.length; // Passa all'arma successiva (ciclico)
+            }
+            activateWeapon(weaponKeys[currentIndex]); // Attiva la nuova arma
+            console.log(`Arma cambiata a: ${currentWeapon}`);
+        }
+
+        // Funzione per attivare un'arma specifica e aggiornare l'HUD
+        function activateWeapon(weaponName) {
+            currentWeapon = weaponName; // Imposta l'arma corrente
+            // showNotification(`ARMA: ${weaponName.toUpperCase()}`, 'orange'); // Notifica il cambio arma - RIMOSSO
+            updateHUD(); // Aggiorna l'HUD
+
+            // Aggiorna le icone nell'HUD (filtro grayscale per quelle non attive)
+            pistolIcon.classList.remove('active');
+            shotgunIcon.classList.remove('active');
+            rifleIcon.classList.remove('active');
+            chainsawIcon.classList.remove('active');
+
+            document.getElementById(`${weaponName}-icon`).classList.add('active'); // Rende attiva l'icona dell'arma selezionata
+        }
+        
+        // Aggiorna tutti gli elementi dell'HUD (Punteggio, Salute, Munizioni, Dash)
+        function updateHUD() {
+            // Punteggio
+            scoreEl.textContent = score;
+            // Calcola la percentuale per la barra di progresso del punteggio (ogni 1000 punti)
+            const scoreProgressValue = Math.min(100, (score % 1000) / 10); 
+            scoreProgress.style.width = `${scoreProgressValue}%`;
+            
+            // Salute
+            healthEl.textContent = `${playerHealth}/${maxHealth}`;
+            healthProgress.style.width = `${(playerHealth / maxHealth) * 100}%`;
+            
+            // Munizioni (visibili solo per armi da fuoco, non per la motosega)
+            if (currentWeapon !== 'chainsaw') {
+                const currentAmmo = weapons[currentWeapon].ammo;
+                const maxCurrentAmmo = weapons[currentWeapon].maxAmmo;
+                const ammoText = currentAmmo === 0 && !weapons[currentWeapon].ready ? "RICARICA..." : `${currentAmmo}/${maxCurrentAmmo}`;
+                ammoEl.textContent = ammoText;
+                // Applica animazione di ricarica se le munizioni sono a zero e l'arma non è pronta
+                ammoEl.className = currentAmmo === 0 && !weapons[currentWeapon].ready ? 'text-3xl font-black reloading' : 'text-3xl font-black'; 
+                ammoProgress.style.width = `${(currentAmmo / maxCurrentAmmo) * 100}%`;
+                ammoEl.parentElement.style.display = 'flex'; // Mostra il blocco munizioni
+            } else {
+                ammoEl.parentElement.style.display = 'none'; // Nasconde il blocco munizioni per la motosega
+            }
+
+            // Dash
+            dashIndicator.textContent = canDash ? "DASH PRONTO" : "DASH IN RICARICA";
+            dashIndicator.className = canDash ? 
+                'text-xl font-bold dash-ready' : 
+                'text-xl font-bold text-red-500';
+        }
+        
+        // Aggiorna le statistiche nel menu iniziale/finale
+        function updateMenuStats() {
+            // Aggiorna il record di punteggio se il punteggio attuale è superiore
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('doomslayerHighScore', highScore); // Salva il nuovo record
+            }
+            
+            menuScoreEl.textContent = score; // Aggiorna il punteggio attuale nel menu
+            highScoreEl.textContent = highScore; // Aggiorna il record nel menu
+            enemiesCountEl.textContent = targets.length; // Aggiorna il conteggio dei nemici nel menu
+        }
+        
+        // Aggiorna il contatore dei nemici e gestisce lo spawn di nuove ondate
+        function updateEnemiesCount() {
+            enemiesCountEl.textContent = targets.length; // Aggiorna il contatore nell'HUD
+            // Se i nemici scendono sotto una certa soglia (e il gioco è attivo), spawna più nemici
+            if (targets.length < 5 && document.pointerLockElement === document.body) {
+                // showNotification('ONDATA NEMICA IN ARRIVO!', 'orange'); // RIMOSSO
+                // La quantità di nemici nell'ondata aumenta con il punteggio del giocatore
+                spawnEnemies(Math.floor(score / 500) + 5); 
+            }
+        }
+        
+        // Gestione del ridimensionamento della finestra
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight; // Aggiorna le proporzioni della telecamera
+            camera.updateProjectionMatrix(); // Ricalcola la matrice di proiezione
+            renderer.setSize(window.innerWidth, window.innerHeight); // Ridimensiona il renderizzatore
+            console.log("Finestra ridimensionata.");
+        }
+        
+        // Gestione danni al giocatore
+        function takeDamage(amount) {
+            playerHealth -= amount; // Diminuisce la salute del giocatore
+            
+            // Effetto visivo di danno (overlay rosso temporaneo)
+            damageOverlay.style.opacity = '0.5';
+            setTimeout(() => {
+                damageOverlay.style.opacity = '0';
+            }, damageOverlayDuration);
+            
+            if (playerHealth <= 0) {
+                // Se la salute scende a zero, è Game Over
+                playerHealth = 0; // Assicura che la salute non sia negativa
+                updateHUD(); // Aggiorna l'HUD per mostrare salute a zero
+                gameOver(); // Chiama la funzione di Game Over
+                console.log("Game Over!");
+            }
+            updateHUD(); // Aggiorna la barra della salute
+        }
+
+        // Funzione per gestire lo stato di Game Over
+        function gameOver() {
+            document.exitPointerLock(); // Rilascia il controllo del mouse
+            gameOverScreen.classList.add('active'); // Mostra la schermata di Game Over
+            finalScoreEl.textContent = score; // Mostra il punteggio finale
+            if (score > highScore) { // Aggiorna il record se il punteggio attuale è un nuovo record
+                highScore = score;
+                localStorage.setItem('doomslayerHighScore', highScore);
+            }
+            finalHighScoreEl.textContent = highScore; // Mostra il record finale
+        }
+
+        // Funzione per resettare il gioco e iniziare una nuova partita
+        function resetGame() {
+            console.log("Resetting game...");
+            // Nascondi la schermata Game Over
+            gameOverScreen.classList.remove('active');
+            
+            // Pulisci la scena da tutti i nemici e pickup esistenti
+            targets.forEach(target => scene.remove(target));
+            pickups.forEach(pickup => scene.remove(pickup));
+            targets = [];
+            pickups = [];
+            console.log("Nemici e pickup rimossi dalla scena.");
+
+            // Resetta tutte le variabili di gioco allo stato iniziale
+            playerHealth = maxHealth;
+            score = 0;
+            comboCount = 0;
+            lastKillTime = 0;
+            canDash = true;
+            isDashing = false;
+            isDashEffectActive = false;
+            playerVelocity.set(0,0,0); // Resetta la velocità del giocatore
+            
+            // Resetta munizioni e stato di prontezza di tutte le armi
+            for (const weaponName in weapons) {
+                weapons[weaponName].ammo = weapons[weaponName].maxAmmo;
+                weapons[weaponName].ready = true;
+            }
+            currentWeapon = 'pistol'; // Torna all'arma iniziale
+            
+            // Resetta la posizione e rotazione della telecamera
+            camera.position.set(0, 10, 0);
+            camera.rotation.set(0, 0, 0);
+
+            // Genera nuovi nemici per una nuova partita
+            spawnEnemies(10); 
+            
+            // Aggiorna l'HUD e attiva l'arma iniziale
+            updateHUD();
+            activateWeapon(currentWeapon);
+
+            // Richiede il pointer lock per ricominciare a giocare
+            document.body.requestPointerLock();
+            // showNotification('NUOVA PARTITA INIZIATA!', 'orange'); // RIMOSSO
+            console.log("Gioco resettato, nuova partita avviata.");
+        }
+
+        // Funzione per i pickup (munizioni e salute)
+        function spawnPickup(position) {
+            const pickupTypes = ['ammo', 'health'];
+            const type = pickupTypes[Math.floor(Math.random() * pickupTypes.length)]; // Tipo casuale di pickup
+
+            let pickupGeometry, pickupMaterial;
+            if (type === 'ammo') { // Munizioni: cubo verde
+                pickupGeometry = new THREE.BoxGeometry(4, 4, 4);
+                pickupMaterial = new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x008800, emissiveIntensity: 0.5 });
+            } else { // Salute: cubo blu
+                pickupGeometry = new THREE.BoxGeometry(4, 4, 4);
+                pickupMaterial = new THREE.MeshStandardMaterial({ color: 0x0000ff, emissive: 0x000088, emissiveIntensity: 0.5 });
+            }
+
+            const pickup = new THREE.Mesh(pickupGeometry, pickupMaterial); // Crea il mesh del pickup
+            pickup.position.set(position.x, 2, position.z); // Spawna a terra nel punto di uccisione
+            pickup.userData = { type: type, value: type === 'ammo' ? 5 : 25 }; // Dati del pickup (tipo e valore)
+            scene.add(pickup); // Aggiunge il pickup alla scena
+            pickups.push(pickup); // Aggiunge all'array dei pickup
+            console.log(`Spawnato pickup: ${type}`);
+        }
+
+        // Funzione per raccogliere i pickup
+        function collectPickup() {
+            const playerPos = camera.position.clone(); // Ottiene la posizione del giocatore
+            // Filtra l'array dei pickup, rimuovendo quelli raccolti
+            pickups = pickups.filter(pickup => {
+                const distance = playerPos.distanceTo(pickup.position); // Calcola la distanza dal giocatore
+                if (distance < 10) { // Se il giocatore è abbastanza vicino per raccoglierlo
+                    if (pickup.userData.type === 'ammo') { // Se è un pickup munizioni
+                        // Aumenta le munizioni dell'arma corrente, senza superare il massimo
+                        weapons[currentWeapon].ammo = Math.min(weapons[currentWeapon].maxAmmo, weapons[currentWeapon].ammo + pickup.userData.value);
+                        // showNotification(`MUNIZIONI +${pickup.userData.value}`, 'orange'); // RIMOSSO
+                        console.log(`Raccolte munizioni: +${pickup.userData.value}`);
+                    } else { // Se è un pickup salute
+                        // Aumenta la salute del giocatore, senza superare il massimo
+                        playerHealth = Math.min(maxHealth, playerHealth + pickup.userData.value);
+                        // showNotification(`SALUTE +${pickup.userData.value}`, 'orange'); // RIMOSSO
+                        console.log(`Raccolta salute: +${pickup.userData.value}`);
+                    }
+                    scene.remove(pickup); // Rimuove il pickup dalla scena
+                    updateHUD(); // Aggiorna l'HUD
+                    return false; // Rimuove il pickup dall'array filtrato
+                }
+                return true; // Mantiene il pickup nell'array se non è stato raccolto
+            });
+        }
+        
+        // Ciclo di animazione principale del gioco
+        function animate() {
+            requestAnimationFrame(animate); // Richiede il prossimo frame di animazione (loop continuo)
+            const time = performance.now(); // Tempo attuale in millisecondi
+            const delta = (time - prevTime) / 1000; // Calcola il tempo trascorso dall'ultimo frame (in secondi)
+            
+            // Esegue la logica del gioco solo se il pointer lock è attivo (gioco in corso)
+            if (document.pointerLockElement === document.body) {
+                // --- Calcolo movimento del giocatore ---
+                const currentSpeed = playerSpeed * delta; // Velocità di movimento per questo frame
+                const dashCurrentSpeed = dashSpeed * delta; // Velocità dash per questo frame
+
+                // Vettori di direzione per il movimento basati sull'orientamento della telecamera
+                const moveDirection = new THREE.Vector3(); // Direzione in avanti/indietro
+                camera.getWorldDirection(moveDirection);
+                moveDirection.y = 0; // Mantiene il movimento orizzontale
+                moveDirection.normalize();
+
+                const sideDirection = new THREE.Vector3(); // Direzione per lo strafe (laterale)
+                sideDirection.crossVectors(camera.up, moveDirection); // Prodotto vettoriale per ottenere la perpendicolare
+                sideDirection.normalize();
+
+                // Applica il movimento orizzontale (WASD)
+                if (moveForward) camera.position.add(moveDirection.clone().multiplyScalar(currentSpeed));
+                if (moveBackward) camera.position.add(moveDirection.clone().multiplyScalar(-currentSpeed));
+                if (moveLeft) camera.position.add(sideDirection.clone().multiplyScalar(currentSpeed));
+                if (moveRight) camera.position.add(sideDirection.clone().multiplyScalar(-currentSpeed));
+
+                // --- DASH MIGLIORATO ---
+                if (isDashing && canDash) {
+                    const dashVector = new THREE.Vector3();
+                    camera.getWorldDirection(dashVector);
+                    dashVector.y = 0;
+                    dashVector.normalize();
+                    camera.position.add(dashVector.multiplyScalar(dashCurrentSpeed)); // Applica la velocità del dash
+                }
+                
+                // --- Gravità e Salto ---
+                playerVelocity.y -= gravity * delta; // Applica la gravità al giocatore (velocità verticale accumulata)
+                camera.position.y += playerVelocity.y * delta; // Aggiorna la posizione verticale del giocatore
+                
+                // --- Headbob migliorato (movimento della telecamera) ---
+                // Il headbob è attivo solo quando il giocatore si muove o è attivo l'effetto del dash
+                if ((moveForward || moveBackward || moveLeft || moveRight) && !isDashing || isDashEffectActive) {
+                    const bobTime = time * 0.01; // Velocità del bobbing
+                    const bobAmount = isDashEffectActive ? 0.2 : 0.1; // Intensità del bobbing (maggiore durante il dash)
+                    camera.position.y += Math.sin(bobTime * 5) * bobAmount; // Movimento verticale
+                    
+                    // Rotazione leggera della telecamera durante la corsa/dash
+                    camera.rotation.z = Math.sin(bobTime * 3) * (isDashEffectActive ? 0.05 : 0.02); // Rotazione più forte durante il dash
+                } else if (!isDashing){ // Se non si muove o non sta dashando, riporta la rotazione a zero
+                    camera.rotation.z = 0; 
+                }
+                
+                // Collisione con il pavimento
+                if (camera.position.y < 10) { // Se il giocatore è sotto l'altezza del pavimento
+                    playerVelocity.y = 0; // Ferma la caduta
+                    camera.position.y = 10; // Lo riporta sul pavimento
+                    canJump = true; // Permette di saltare di nuovo
+                }
+                
+                // Collisione con i bordi dell'arena (limita il giocatore all'interno dell'area)
+                const arenaSize = 490; // Adattato alla nuova dimensione della mappa
+                if (camera.position.x < -arenaSize) camera.position.x = -arenaSize;
+                if (camera.position.x > arenaSize) camera.position.x = arenaSize;
+                if (camera.position.z < -arenaSize) camera.position.z = -arenaSize;
+                if (camera.position.z > arenaSize) camera.position.z = arenaSize;
+
+                // Controlla collisione con gli ostacoli (molto basilare)
+                worldObjects.forEach(obj => {
+                    if (obj.geometry.type === 'BoxGeometry') { // Controlla solo per gli oggetti "BoxGeometry"
+                        // Calcola i limiti del giocatore (approssimazione)
+                        const playerHalfWidth = 5;
+                        const playerHalfDepth = 5;
+                        const playerMinX = camera.position.x - playerHalfWidth; 
+                        const playerMaxX = camera.position.x + playerHalfWidth;
+                        const playerMinZ = camera.position.z - playerHalfDepth;
+                        const playerMaxZ = camera.position.z + playerHalfDepth;
+
+                        // Calcola i limiti dell'oggetto
+                        const objHalfWidth = obj.geometry.parameters.width / 2;
+                        const objHalfDepth = obj.geometry.parameters.depth / 2;
+                        const objMinX = obj.position.x - objHalfWidth;
+                        const objMaxX = obj.position.x + objHalfWidth;
+                        const objMinZ = obj.position.z - objHalfDepth;
+                        const objMaxZ = obj.position.z + objHalfDepth;
+
+                        // Se c'è sovrapposizione tra giocatore e oggetto
+                        if (playerMaxX > objMinX && playerMinX < objMaxX &&
+                            playerMaxZ > objMinZ && playerMinZ < objMaxZ) {
+                            // Semplice respinta per evitare il passaggio attraverso gli ostacoli
+                            const overlapX = Math.min(playerMaxX, objMaxX) - Math.max(playerMinX, objMinX);
+                            const overlapZ = Math.min(playerMaxZ, objMaxZ) - Math.max(playerMinZ, objMinZ);
+
+                            if (overlapX < overlapZ) { // Se l'overlap è maggiore sull'asse Z
+                                // Sposta il giocatore sull'asse X
+                                camera.position.x += (playerMinX < objMinX ? -1 : 1) * (overlapX + 0.1);
+                            } else { // Se l'overlap è maggiore sull'asse X
+                                // Sposta il giocatore sull'asse Z
+                                camera.position.z += (playerMinZ < objMinZ ? -1 : 1) * (overlapZ + 0.1);
+                            }
+                        }
+                    }
+                });
+            }
+            
+            // Aggiorna la logica dei nemici e delle esplosioni in ogni frame
+            updateTargets(delta);
+            updateExplosions();
+            collectPickup(); // Controlla se il giocatore ha raccolto dei pickup
+
+            prevTime = time; // Aggiorna il tempo del frame precedente
+            renderer.render(scene, camera); // Renderizza la scena con la telecamera attuale
+        }
+
+        // Assicurati che l'animazione parta al caricamento della finestra
+        window.onload = function() {
+            init(); // Chiama la funzione di inizializzazione
+            animate(); // Avvia il loop di animazione
+        };
+    </script>
+</body>
+</html>
